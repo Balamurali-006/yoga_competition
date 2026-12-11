@@ -16,7 +16,17 @@ export const upiApiRequest = async (path, { accessToken, ...options } = {}) => {
     ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     ...options.headers,
   };
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  } catch (requestError) {
+    if (requestError instanceof TypeError) {
+      throw new Error(
+        `Could not reach the API at ${API_BASE_URL}. Check that it is running and allows this page's origin in CORS.`
+      );
+    }
+    throw requestError;
+  }
   const result = await response.json();
   if (!response.ok) {
     throw new Error(result.error || `UPI service request failed (${response.status}).`);

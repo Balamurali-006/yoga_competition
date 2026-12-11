@@ -15,7 +15,12 @@ test('renders the home page content', () => {
     screen.getByRole('heading', { name: /Ekadhma Yoga Competition 2025/i })
   ).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Register Now/i })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: /Admin login/i })).toHaveAttribute('href', '/admin/login');
+  const examinationLinks = screen.getAllByRole('link', { name: /Yoga Examination/i });
+  expect(examinationLinks).toHaveLength(2);
+  examinationLinks.forEach((link) => {
+    expect(link).toHaveAttribute('href', '/examination-registration');
+  });
+  expect(screen.queryByRole('link', { name: /Admin login/i })).not.toBeInTheDocument();
 });
 
 test('opens and closes the developer popup', () => {

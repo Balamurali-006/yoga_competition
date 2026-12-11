@@ -118,6 +118,15 @@ const createMockFirestore = (initialData = {}) => {
   return { db, data };
 };
 
+test("local frontend origins remain allowed when a development API has a custom CORS origin", async (t) => {
+  const baseUrl = await startTestServer(t, { CORS_ORIGIN: "https://frontend.example" });
+  const response = await fetch(`${baseUrl}/health`, {
+    headers: { Origin: "http://localhost:3000" },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "http://localhost:3000");
+});
+
 const mockAdmin = {
   auth: () => ({
     verifyIdToken: async () => ({ uid: "admin-1", email: "admin@example.com" }),
@@ -158,6 +167,126 @@ test("registration rejects invalid participant input before writing", async (t) 
   });
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /Participant details/);
+});
+
+test("staff examination mark entry saves scores and rejects invalid or duplicate records", async (t) => {
+  const { db, data } = createMockFirestore({
+    users: {
+      "admin-1": { role: "committee" },
+    },
+    ageGroups: {
+      junior: { name: "Junior", min: 5, max: 12, marksPerAsana: 5 },
+    },
+  });
+  const baseUrl = await startTestServer(t, {}, { db, admin: mockAdmin });
+  const payload = {
+    name: "Exam Student",
+    registrationNumber: "EX-2026-001",
+    dateOfBirth: "2016-05-10",
+    institution: "Exam School",
+    instructor: "Exam Coach",
+    examinationYear: new Date().getFullYear(),
+    yogaExperienceYears: 2,
+    scores: Array(8).fill(4),
+  };
+
+  const ageGroupsResponse = await fetch(`${baseUrl}/api/examination/age-groups`);
+  assert.equal(ageGroupsResponse.status, 200);
+  assert.deepEqual(await ageGroupsResponse.json(), {
+    ageGroups: [{
+      id: "junior",
+      name: "Junior",
+      min: 5,
+      max: 12,
+      marksPerAsana: 5,
+      criteria: [],
+    }],
+  });
+
+  const unauthenticatedResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(unauthenticatedResponse.status, 401);
+  assert.equal(data.has("examinationRegistrations"), false);
+
+  const invalidDateResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+    body: JSON.stringify({ ...payload, dateOfBirth: "2016-02-31" }),
+  });
+  assert.equal(invalidDateResponse.status, 400);
+  assert.equal(data.has("examinationRegistrations"), false);
+
+  const invalidScoreCountResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+    body: JSON.stringify({ ...payload, scores: payload.scores.slice(0, 5) }),
+  });
+  assert.equal(invalidScoreCountResponse.status, 400);
+  assert.equal(data.has("examinationRegistrations"), false);
+
+  const invalidMarkResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+    body: JSON.stringify({ ...payload, scores: [6, ...payload.scores.slice(1)] }),
+  });
+  assert.equal(invalidMarkResponse.status, 400);
+  assert.equal(data.has("examinationRegistrations"), false);
+
+  const firstResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+    body: JSON.stringify(payload),
+  });
+  const first = await firstResponse.json();
+  assert.equal(firstResponse.status, 201);
+  assert.equal(first.ageGroupName, "Junior");
+  assert.equal(first.serialNumber, `${new Date().getFullYear()}-CCC-001`);
+  assert.equal(first.asanaCount, 8);
+  assert.equal(first.maximumMarks, 40);
+  assert.equal(first.totalMarks, 32);
+
+  const secondResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+    body: JSON.stringify({
+      ...payload,
+      name: "Second Exam Student",
+      registrationNumber: "EX-2026-002",
+    }),
+  });
+  const second = await secondResponse.json();
+  assert.equal(secondResponse.status, 201);
+  assert.equal(second.serialNumber, `${new Date().getFullYear()}-CCC-002`);
+
+  const records = data.get("examinationRegistrations");
+  assert.equal(records.size, 2);
+  const stored = Array.from(records.values()).find((registration) =>
+    registration.registrationNumber === "EX-2026-001"
+  );
+  assert.equal(stored.registrationNumber, "EX-2026-001");
+  assert.equal(stored.registrationYear, new Date().getFullYear());
+  assert.equal(stored.examinationYear, new Date().getFullYear());
+  assert.equal(stored.asanaCount, 8);
+  assert.equal(stored.serialNumber, `${new Date().getFullYear()}-CCC-001`);
+  assert.deepEqual(stored.scores, Array(8).fill(4));
+  assert.equal(stored.score, 32);
+  assert.equal(stored.attendanceStatus, "attended");
+  assert.equal(stored.evaluationStatus, "evaluated");
+  assert.equal(data.has("participants"), false);
+  assert.equal(
+    data.get("serialCounters").get(`CCC-${new Date().getFullYear()}`).value,
+    2
+  );
+
+  const duplicateResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
+    body: JSON.stringify(payload),
+  });
+  assert.equal(duplicateResponse.status, 409);
 });
 
 test("registrations get random six-digit references with collision protection", async (t) => {

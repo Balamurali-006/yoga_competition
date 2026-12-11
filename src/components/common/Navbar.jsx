@@ -24,6 +24,7 @@ const Navbar = () => {
 
   const navLinks = [
     { path: "/", label: "Home", icon: "🏠" },
+    { path: "/examination-registration", label: "Yoga Examination", icon: "🧘" },
     { path: "/register", label: "Register", icon: "📝" },
     { path: "/school-registration", label: "School Entry", icon: "🏫" },
     { path: "/committee", label: "Committee", icon: "👥" },

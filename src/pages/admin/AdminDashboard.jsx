@@ -232,6 +232,19 @@ const AdminDashboard = () => {
                 </Link>
 
                 <Link
+                  to="/admin/examination-results"
+                  className="rounded-2xl bg-white p-5 shadow-lg border border-orange-100 transition-all hover:-translate-y-1 hover:shadow-xl group"
+                >
+                  <div className="mb-2 flex items-center gap-3">
+                    <span className="text-2xl transition-transform group-hover:scale-110">🧘</span>
+                    <h3 className="text-lg font-bold text-orange-700">Visit Examination Results</h3>
+                  </div>
+                  <p className="text-sm text-gray-600">
+                    Filter attended examination records, review evaluations, and open student details.
+                  </p>
+                </Link>
+
+                <Link
                   to="/admin/upi-payments"
                   className="rounded-2xl bg-white p-5 shadow-lg border border-purple-100 transition-all hover:-translate-y-1 hover:shadow-xl group"
                 >

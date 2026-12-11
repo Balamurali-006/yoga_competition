@@ -3,7 +3,13 @@ import { createCollectionDocument, deleteCollectionDocument, subscribeToCollecti
 
 const ManageAgeGroups = () => {
   const [groups, setGroups] = useState([]);
-  const [form, setForm] = useState({ id: null, name: "", min: "", max: "" });
+  const [form, setForm] = useState({
+    id: null,
+    name: "",
+    min: "",
+    max: "",
+    marksPerAsana: "10",
+  });
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -18,21 +24,31 @@ const ManageAgeGroups = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    const min = Number(form.min);
+    const max = Number(form.max);
+    const marksPerAsana = Number(form.marksPerAsana);
     if (!form.name.trim() || form.min === "" || form.max === "") {
+      setError("Enter an age-group name and both age limits.");
+      return;
+    }
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < min ||
+      !Number.isFinite(marksPerAsana) || marksPerAsana < 1 || marksPerAsana > 100) {
+      setError("Enter valid age limits and a maximum of 1-100 marks per asana.");
       return;
     }
 
     const group = {
       name: form.name.trim(),
-      min: Number(form.min),
-      max: Number(form.max),
+      min,
+      max,
+      marksPerAsana,
     };
 
     try {
       if (form.id) await updateCollectionDocument("ageGroups", form.id, group);
       else await createCollectionDocument("ageGroups", group);
       setError("");
-      setForm({ id: null, name: "", min: "", max: "" });
+      setForm({ id: null, name: "", min: "", max: "", marksPerAsana: "10" });
     } catch (saveError) {
       console.error("Age group save failed:", saveError);
       setError("Could not save age group. Check your Firestore permissions and try again.");
@@ -40,7 +56,13 @@ const ManageAgeGroups = () => {
   };
 
   const handleEdit = (group) => {
-    setForm({ id: group.id, name: group.name, min: group.min, max: group.max });
+    setForm({
+      id: group.id,
+      name: group.name,
+      min: group.min,
+      max: group.max,
+      marksPerAsana: group.marksPerAsana || 10,
+    });
   };
 
   const handleDelete = async (id) => {
@@ -65,6 +87,7 @@ const ManageAgeGroups = () => {
               <input
                 type="text"
                 name="name"
+                required
                 value={form.name}
                 onChange={handleChange}
                 className="w-full border border-gray-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
@@ -77,22 +100,39 @@ const ManageAgeGroups = () => {
                 <input
                   type="number"
                   name="min"
+                  min="0"
+                  required
                   value={form.min}
                   onChange={handleChange}
                   className="w-full border border-gray-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
-
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Max Age</label>
                 <input
                   type="number"
                   name="max"
+                  min="0"
+                  required
                   value={form.max}
                   onChange={handleChange}
                   className="w-full border border-gray-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Maximum marks per asana</label>
+              <input
+                type="number"
+                name="marksPerAsana"
+                min="1"
+                max="100"
+                required
+                value={form.marksPerAsana}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-gray-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
             </div>
 
             <button
@@ -112,7 +152,9 @@ const ManageAgeGroups = () => {
               <div key={group.id} className="flex items-center justify-between border border-gray-200 rounded-xl p-4">
                 <div>
                   <h3 className="font-semibold text-gray-800">{group.name}</h3>
-                  <p className="text-sm text-gray-500">Ages {group.min} to {group.max}</p>
+                  <p className="text-sm text-gray-500">
+                    Ages {group.min} to {group.max} · {group.marksPerAsana || 10} marks per asana
+                  </p>
                 </div>
                 <div className="flex gap-2">
                   <button

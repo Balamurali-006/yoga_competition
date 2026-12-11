@@ -44,6 +44,7 @@ Routes are guarded by `ProtectedRoute` — allows `"committee"` or `"admin"` rol
 - **Committee Login** (`/committee/login`) — Firebase Auth login with role check. Committee users → `/committee/verify`, admin users → `/admin/dashboard`.
 - **Participant Verification** (`/committee/verify`) — Free-text search across all participants (name, email, phone, serial, institution). Shows full participant details. "Mark Verified" button updates Firestore with `verificationStatus: "verified"` and `verifiedAt` timestamp.
 - **Score Entry** (`/committee/score`) — Find a participant by serial number (payment must be `success` for legacy records or `VERIFIED` for UPI registrations), then enter five scores from 0–10. Calculates total and updates the `participants` doc directly in Firestore.
+- **Examination Marks Entry** (`/examination-registration`) — Staff-only form for student and instructor details, examination year/experience, and per-asana marks (5 to 30 marks based on experience). Age-group rules set the maximum per asana. Submission saves the marks and details directly to the examination record without payment verification.
 
 ### Admin Area (fully functional, role-protected)
 
@@ -53,9 +54,10 @@ All admin routes are guarded by `AdminRoute` — checks Firebase Auth + `role ==
 - **Admin Dashboard** (`/admin/dashboard`) — Live stat cards fetched from Firestore: total participants, users, events, categories. Quick-action navigation grid.
 - **Manage Events** (`/admin/events`) — Full CRUD with real-time Firestore subscription. Fields: Event Name, Level (district/state/national), Location, Date.
 - **Manage Categories** (`/admin/categories`) — Full CRUD with real-time subscription. Fields: Category Name, Code (auto-uppercased).
-- **Manage Age Groups** (`/admin/age-groups`) — Full CRUD with real-time subscription. Fields: Group Name, Min Age, Max Age.
+- **Manage Age Groups** (`/admin/age-groups`) — Full CRUD with real-time subscription. Configure age limits and maximum marks per asana.
 - **Manage Templates** (`/admin/templates`) — Create + Delete (no edit). Real-time subscription to `scoringTemplates`. Fields: Template Name, Criteria (comma-separated, displayed as pill tags).
 - **Manage Participants** (`/admin/participants`) — Read-only view with real-time subscription. Table: Name, Institution, Event, Status (color-coded badge), Serial Number.
+- **Visit Examination Results** (`/admin/examination-results`) — Admin-only, Firestore-paginated records from the independent examination collections. Combines year, instructor, institution, experience, attendance, evaluation, and name/registration-prefix filters; opens individual student details and marks. Direct staff mark submissions are recorded as attended/evaluated and administrators can review or update them.
 - **Manage Users** (`/admin/users`) — Creates Firebase Auth accounts through the protected UPI API. Profile editing and deletion are unavailable while user-document writes remain server-only.
 - **Admin Leaderboard** (`/admin/leaderboard`) — Reads from Firestore `participants` collection. Filters for paid participants with scores, sorted by score descending. Table with rank, name, institution, score.
 
@@ -63,7 +65,7 @@ All admin routes are guarded by `AdminRoute` — checks Firebase Auth + `role ==
 
 | Component | Status | Description |
 |-----------|--------|-------------|
-| `Navbar` | ✅ Functional | Fixed navbar with scroll-triggered blur/shadow, 5 nav links with emoji icons, active-route gradient pill, "Join Now" CTA, animated mobile hamburger menu |
+| `Navbar` | ✅ Functional | Fixed navbar with scroll-triggered blur/shadow, public route links including independent Yoga Examination registration, active-route gradient pill, "Join Now" CTA, animated mobile hamburger menu |
 | `Footer` | ✅ Functional | Static copyright footer |
 | `AdminRoute` | ✅ Functional | Auth guard — checks Firebase Auth + admin role from `subscribeToAuth` |
 | `ProtectedRoute` | ✅ Functional | Auth guard — allows committee + admin roles |
@@ -92,8 +94,17 @@ Well-structured rules with helper functions (`signedIn()`, `userRole()`, `isAdmi
 | Collection | Read | Write |
 |------------|------|-------|
 | `participants` | Staff only | Server/Admin SDK only; admin and committee client updates cannot change UPI payment status, serial numbers, or check-in data; admin can delete |
+| `scores` | Staff only | Admin/committee scoring updates; admin can delete |
+| `visitors` | Staff only | Committee attendance updates; admin can manage |
 | `users` | Own doc or admin | Server-side only (Admin SDK) |
 | `events`, `categories`, `ageGroups`, `scoringTemplates` | Admin only | Admin only |
+| `examinationRegistrations`, `examinationScores` | Admin only | Admin only |
+
+Examination records and results are kept separate from competition `participants` and `scores`. Committee/admin staff submit student details and per-asana marks through the authenticated backend; the record stores the age-group limit, total, serial number, and evaluated/attended status. There is no payment verification in this marks-entry flow. Only administrators can read or update examination records in Firestore. After changing Firestore rules or indexes, deploy them with:
+
+```powershell
+firebase deploy --only firestore:rules,firestore:indexes
+```
 
 ---
 
@@ -102,6 +113,10 @@ Well-structured rules with helper functions (`signedIn()`, `userRole()`, `isAdmi
 | Collection | Purpose |
 |------------|---------|
 | `participants` | Registrations; UPI status, serials, and check-in values are server-managed |
+| `scores` | Saved per-student examination marks and evaluation metadata |
+| `examinationRegistrations` | Examination student details, age/year/experience, per-asana marks, total, attendance and evaluation status |
+| `examinationScores` | Per-asana examination marks, totals, and official result metadata |
+| `visitors` | Committee-maintained attendance records (derived from `participants`) |
 | `upiPayments` | Payment details and verification state per individual/group payment |
 | `upiUtrClaims` | Hash-keyed UTR claims for duplicate prevention |
 | `paymentAuditLogs` | Payment submission, status, and admin-note audit history |
@@ -110,7 +125,7 @@ Well-structured rules with helper functions (`signedIn()`, `userRole()`, `isAdmi
 | `users` | User accounts with roles (`admin` / `committee`) |
 | `events` | Competition events with level, location, date |
 | `categories` | Yoga categories with name and code |
-| `ageGroups` | Age group definitions (name, min/max age) |
+| `ageGroups` | Age group definitions (name, min/max age, marks per asana) |
 | `scoringTemplates` | Scoring criteria templates |
 
 ---
@@ -151,7 +166,9 @@ clean-yoga/
 │   │   │   ├── AdminDashboard.jsx  # Stats + navigation
 │   │   │   ├── AdminLeaderboard.jsx
 │   │   │   ├── AdminLogin.jsx
-│   │   │   ├── ManageAgeGroups.jsx # Full CRUD
+│   │   │   ├── ExaminationResults.jsx # Independent examination records
+│   │   │   ├── ExaminationResultDetail.jsx # Attendance and age-based marks
+│   │   │   ├── ManageAgeGroups.jsx # Full CRUD + exam marking configuration
 │   │   │   ├── ManageCategories.jsx # Full CRUD
 │   │   │   ├── ManageEvents.jsx    # Full CRUD
 │   │   │   ├── ManageParticipants.jsx # Read-only view
@@ -162,6 +179,7 @@ clean-yoga/
 │   │   │   └── Verify.jsx          # Search + mark verified
 │   │   ├── Home.jsx                # Animated landing page (Tailwind)
 │   │   ├── IndividualRegistration.jsx
+│   │   ├── ExaminationRegistration.jsx # Separate public examination flow
 │   │   ├── Leaderboard.jsx         # Podium + table + stats
 │   │   ├── UpiPaymentPage.jsx      # UPI payment, participant status, and QR ticket
 │   │   └── SchoolRegistration.jsx

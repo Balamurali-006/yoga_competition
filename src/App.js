@@ -12,6 +12,7 @@ import ScrollToTopButton from "./components/common/ScrollToTopButton";
 import Home from "./pages/Home";
 import IndividualRegistration from "./pages/IndividualRegistration";
 import SchoolRegistration from "./pages/SchoolRegistration";
+import ExaminationRegistration from "./pages/ExaminationRegistration";
 import UpiPaymentPage from "./pages/UpiPaymentPage";
 import AdminUpiPayments from "./pages/admin/AdminUpiPayments";
 import AdminCheckIn from "./pages/admin/AdminCheckIn";
@@ -25,6 +26,8 @@ import ScoreEntry from "./pages/committee/ScoreEntry";
 /* ADMIN PAGES */
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminResults from "./pages/admin/AdminResults";
+import ExaminationResults from "./pages/admin/ExaminationResults";
+import ExaminationResultDetail from "./pages/admin/ExaminationResultDetail";
 import ManageEvents from "./pages/admin/ManageEvents";
 import ManageCategories from "./pages/admin/ManageCategories";
 import ManageAgeGroups from "./pages/admin/ManageAgeGroups";
@@ -68,6 +71,7 @@ function App() {
         <Route path="/committee/login" element={<Verify />} />
         <Route path="/committee/verify" element={<Verify />} />
         <Route path="/committee/score" element={<ProtectedRoute user={authUser} loading={authLoading}><ScoreEntry /></ProtectedRoute>} />
+        <Route path="/examination-registration" element={<ExaminationRegistration user={authUser} authLoading={authLoading} />} />
 
         {/* ADMIN ROUTES */}
         <Route path="/admin/login" element={<AdminLogin />} />
@@ -80,6 +84,8 @@ function App() {
         <Route path="/admin/users" element={<AdminRoute user={authUser} loading={authLoading}><ManageUsers /></AdminRoute>} />
         <Route path="/admin/leaderboard" element={<AdminRoute user={authUser} loading={authLoading}><AdminLeaderboard /></AdminRoute>} />
         <Route path="/admin/results" element={<AdminRoute user={authUser} loading={authLoading}><AdminResults /></AdminRoute>} />
+        <Route path="/admin/examination-results" element={<AdminRoute user={authUser} loading={authLoading}><ExaminationResults /></AdminRoute>} />
+        <Route path="/admin/examination-results/:registrationId" element={<AdminRoute user={authUser} loading={authLoading}><ExaminationResultDetail /></AdminRoute>} />
         <Route path="/admin/upi-payments" element={<AdminRoute user={authUser} loading={authLoading}><AdminUpiPayments /></AdminRoute>} />
         <Route path="/admin/check-in" element={<AdminRoute user={authUser} loading={authLoading}><AdminCheckIn /></AdminRoute>} />
 

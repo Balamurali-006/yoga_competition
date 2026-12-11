@@ -17,6 +17,18 @@ const {
 const LEVELS = new Set(["district", "state", "south-india", "national"]);
 const EVENTS = new Set(["district", "state", "national"]);
 const CATEGORIES = new Set(["forward", "backward", "twist", "balance", "standing", "group"]);
+const REQUIRED_ASANAS_BY_EXPERIENCE = Object.freeze({
+  1: 5,
+  2: 8,
+  3: 10,
+  4: 12,
+  5: 15,
+  6: 17,
+  7: 20,
+  8: 22,
+  9: 25,
+  10: 30,
+});
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_PATTERN = /^\d{10}$/;
 const UPI_PATTERN = /^[\w.-]+@[\w.-]+$/;
@@ -98,6 +110,92 @@ const validateParticipant = (input) => {
   return participant;
 };
 
+const getAgeFromBirthDate = (birthDate, referenceDate = new Date()) => {
+  const date = new Date(`${birthDate}T00:00:00.000Z`);
+  let age = referenceDate.getUTCFullYear() - date.getUTCFullYear();
+  const birthdayHasPassed = referenceDate.getUTCMonth() > date.getUTCMonth() ||
+    (referenceDate.getUTCMonth() === date.getUTCMonth() &&
+      referenceDate.getUTCDate() >= date.getUTCDate());
+  if (!birthdayHasPassed) age -= 1;
+  return age;
+};
+
+const validateExaminationRegistration = (input, currentYear) => {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new ApiError(400, "Examination registration details are required.");
+  }
+
+  const name = cleanString(input.name, 120);
+  const registrationNumber = cleanString(input.registrationNumber, 40)
+    .replace(/\s+/g, "")
+    .toUpperCase();
+  const dateOfBirth = cleanString(input.dateOfBirth, 10);
+  const institution = cleanString(input.institution, 160);
+  const instructor = cleanString(input.instructor, 120);
+  const examinationYear = Number(input.examinationYear);
+  const yogaExperienceYears = Number(input.yogaExperienceYears);
+  const requiredAsanaCount = REQUIRED_ASANAS_BY_EXPERIENCE[yogaExperienceYears];
+  const scores = Array.isArray(input.scores)
+    ? input.scores.map((value) => value === "" || value === null || value === undefined ? NaN : Number(value))
+    : [];
+
+  const birthDate = new Date(`${dateOfBirth}T00:00:00.000Z`);
+  const validBirthDate = /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) &&
+    !Number.isNaN(birthDate.getTime()) &&
+    birthDate.toISOString().slice(0, 10) === dateOfBirth;
+  if (!name || !/^[A-Z0-9/-]{3,40}$/.test(registrationNumber) ||
+    !validBirthDate ||
+    !institution || !instructor ||
+    !Number.isInteger(examinationYear) || examinationYear < currentYear || examinationYear > currentYear + 3 ||
+    !Number.isInteger(yogaExperienceYears) || !requiredAsanaCount) {
+    throw new ApiError(400, "Enter valid student details and select between 1 and 10 years of yoga experience.");
+  }
+  if (scores.length !== requiredAsanaCount ||
+    scores.some((score) => !Number.isFinite(score) || score < 0 || score > 100 || !Number.isInteger(score * 2))) {
+    throw new ApiError(400, `Enter a mark from 0 to 100 in 0.5 increments for each of the ${requiredAsanaCount} asanas.`);
+  }
+
+  const age = getAgeFromBirthDate(dateOfBirth);
+  if (age < 3 || age > 100) throw new ApiError(400, "Student age must be between 3 and 100 years.");
+
+  return {
+    name,
+    nameSearch: name.toLowerCase(),
+    registrationNumber,
+    registrationNumberSearch: registrationNumber.toLowerCase(),
+    dateOfBirth,
+    age,
+    gender: cleanString(input.gender, 30),
+    class: cleanString(input.class, 50),
+    email: cleanString(input.email, 254).toLowerCase(),
+    phone: String(input.phone || "").replace(/\D/g, "").slice(0, 15),
+    institution,
+    instructor,
+    examinationYear,
+    registrationYear: currentYear,
+    yogaExperienceYears,
+    yogaExperience: `${yogaExperienceYears} years`,
+    asanaCount: requiredAsanaCount,
+    selectedAsanas: Array.from({ length: requiredAsanaCount }, (_, index) => `Asana ${index + 1}`),
+    scores,
+  };
+};
+
+const serializeExaminationAgeGroup = (document) => {
+  const group = document.data();
+  const configuredMarks = Number(group.marksPerAsana);
+  return {
+    id: document.id,
+    name: cleanString(group.name, 80),
+    min: Number(group.min),
+    max: Number(group.max),
+    marksPerAsana: Number.isFinite(configuredMarks) && configuredMarks >= 1 && configuredMarks <= 100
+      ? configuredMarks
+      : 10,
+    criteria: Array.isArray(group.criteria) ? group.criteria : [],
+  };
+};
+
 const isAllowedImage = (buffer, mimeType) => {
   if (mimeType === "image/png") {
     return buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
@@ -122,10 +220,14 @@ const createApp = ({
 }) => {
   const app = express();
   app.disable("x-powered-by");
-  const rawOrigins = String(env.CORS_ORIGIN || "http://localhost:3000")
+  const configuredOrigins = String(env.CORS_ORIGIN || "")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
+  const developmentOrigins = env.NODE_ENV === "production"
+    ? []
+    : ["http://localhost:3000", "http://127.0.0.1:3000"];
+  const rawOrigins = [...configuredOrigins, ...developmentOrigins];
 
   const allowedOrigins = Array.from(
     new Set(
@@ -368,13 +470,91 @@ const createApp = ({
   });
 
   app.get("/api/payment/config", requireConfiguredPayments, (req, res) => {
-    res.json({
+    return res.json({
       upiId: env.UPI_ID,
       payeeName: cleanString(env.UPI_PAYEE_NAME || "Competition Registration", 100),
       qrCodeUrl: env.UPI_QR_CODE_URL || null,
       feePaise: req.registrationFeePaise,
       currency: "INR",
     });
+  });
+
+  app.get("/api/examination/age-groups", publicLimiter, async (req, res, next) => {
+    try {
+      const snapshot = await db.collection("ageGroups").get();
+      const ageGroups = snapshot.docs
+        .map(serializeExaminationAgeGroup)
+        .filter((group) => group.name && Number.isFinite(group.min) && Number.isFinite(group.max))
+        .sort((left, right) => left.min - right.min);
+      return res.json({ ageGroups });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+  app.post("/api/examination-registrations", publicLimiter, requireStaff, async (req, res, next) => {
+    try {
+      const currentYear = new Date().getFullYear();
+      const registration = validateExaminationRegistration(req.body, currentYear);
+      const groupsSnapshot = await db.collection("ageGroups").get();
+      const ageGroup = groupsSnapshot.docs
+        .map(serializeExaminationAgeGroup)
+        .find((group) => registration.age >= group.min && registration.age <= group.max);
+      const asanaCount = registration.asanaCount;
+      const marksPerAsana = ageGroup?.marksPerAsana || 10;
+      if (registration.scores.some((score) => score > marksPerAsana)) {
+        throw new ApiError(400, `Each mark must be from 0 to ${marksPerAsana} for this student's age group.`);
+      }
+
+      const registrationId = crypto.createHash("sha256")
+        .update(`${registration.examinationYear}:${registration.registrationNumber}`)
+        .digest("hex");
+      const registrationRef = db.collection("examinationRegistrations").doc(registrationId);
+      const serialCounterRef = db.collection("serialCounters").doc(`CCC-${registration.examinationYear}`);
+      const registrationData = {
+        ...registration,
+        ageGroupId: ageGroup?.id || null,
+        ageGroupName: ageGroup?.name || "General",
+        asanaCount,
+        marksPerAsana,
+        maximumMarks: asanaCount * marksPerAsana,
+        scores: registration.scores,
+        score: registration.scores.reduce((total, mark) => total + mark, 0),
+        attendanceStatus: "attended",
+        attendedAt: admin.firestore.FieldValue.serverTimestamp(),
+        evaluationStatus: "evaluated",
+        resultDeclared: false,
+        finalResult: null,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      };
+
+      let serialNumber;
+      await db.runTransaction(async (transaction) => {
+        const existing = await transaction.get(registrationRef);
+        if (existing.exists) {
+          throw new ApiError(409, "That registration number is already registered for this examination year.");
+        }
+        const counterSnapshot = await transaction.get(serialCounterRef);
+        const nextSerial = (Number(counterSnapshot.data()?.value) || 0) + 1;
+        serialNumber = `${registration.examinationYear}-CCC-${String(nextSerial).padStart(3, "0")}`;
+        transaction.create(registrationRef, { ...registrationData, serialNumber });
+        transaction.set(serialCounterRef, { value: nextSerial }, { merge: true });
+      });
+
+      return res.status(201).json({
+        id: registrationId,
+        registrationNumber: registration.registrationNumber,
+        serialNumber,
+        examinationYear: registration.examinationYear,
+        ageGroupName: registrationData.ageGroupName,
+        asanaCount,
+        totalMarks: registrationData.score,
+        maximumMarks: registrationData.maximumMarks,
+      });
+    } catch (error) {
+      return next(error);
+    }
   });
 
   app.get("/api/leaderboard", async (req, res, next) => {

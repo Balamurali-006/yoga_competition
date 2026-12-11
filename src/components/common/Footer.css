@@ -52,27 +52,10 @@
 }
 
 .site-footer__developers-button:focus-visible,
-.site-footer__admin-link:focus-visible,
 .developer-card__socials a:focus-visible,
 .developers-modal__close:focus-visible {
   outline: 3px solid #f4c98c;
   outline-offset: 3px;
-}
-
-.site-footer__admin-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  padding: 8px;
-  color: #fff;
-  opacity: 0.72;
-  transition: background 160ms ease, opacity 160ms ease;
-}
-
-.site-footer__admin-link:hover {
-  background: rgba(255, 255, 255, 0.16);
-  opacity: 1;
 }
 
 .developers-modal {
@@ -340,7 +323,6 @@
   }
 
   .site-footer__developers-button,
-  .site-footer__admin-link,
   .developers-modal__close,
   .developer-card__socials a {
     transition: none;

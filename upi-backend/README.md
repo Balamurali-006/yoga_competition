@@ -1,6 +1,6 @@
 # UPI Registration Backend
 
-This is the application's active Express API for manual UPI payment submission, admin verification, serial-number assignment, committee participant search, user provisioning, and check-in. It uses the application's Firebase Authentication and Cloud Firestore project.
+This is the application's active Express API for manual UPI payment submission, admin verification, serial-number assignment, committee participant search, examination mark entry, user provisioning, and check-in. It uses the application's Firebase Authentication and Cloud Firestore project.
 
 ## Requirements and setup
 
@@ -39,6 +39,7 @@ Set these values in `upi-backend/.env` before starting:
 | `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` | In-memory API rate-limit window and request limit |
 
 Never commit `.env` or service-account credentials. Use the real UPI ID, fee, bucket, and a securely generated check-in secret before deployment. `REGISTRATION_FEE=500` in the example file is illustrative only.
+For local development, the API allows `http://localhost:3000` and `http://127.0.0.1:3000` when `NODE_ENV` is not `production`. Set `CORS_ORIGIN` to the exact frontend origin(s) and restart the API if running in production or through a hosted tunnel.
 
 Email notifications are sent through the Brevo transactional email HTTPS API, avoiding direct SMTP connections. Create a Brevo API key and configure `BREVO_API_KEY`, `EMAIL_FROM`, and `EMAIL_FROM_NAME` in the backend environment. `EMAIL_FROM` must exactly match a verified sender in Brevo. `EMAIL_REPLY_TO` is optional. Configure `ADMIN_NOTIFICATION_EMAIL` as the destination for new payment submissions. After an admin approves payment, the backend emails assigned serial number(s) to the submitted contact addresses. Admins can retry pending notifications from the UPI payment dashboard.
 
@@ -60,6 +61,7 @@ Screenshots are optional and are only reference material. If storage is not conf
 
 - `participants`: existing participant records, with server-managed `paymentStatus`, `registrationStatus`, serial number, check-in data, and `paymentGroupId`.
 - `scores`: staff-managed scorecards with the five Asana scores, total, and automatically assigned prize place.
+- `examinationRegistrations`: examination student details, per-asana marks, total, age-group limits, and attendance/evaluation state. Committee/admin mark submissions are written by the Admin SDK.
 - `upiPayments`: a payment record per individual or school/group payment.
 - `paymentReferenceClaims`: transactionally reserves unique random six-digit payment references for payment groups.
 - `upiUtrClaims`: hash-keyed UTR claims for atomic duplicate prevention.
@@ -83,6 +85,7 @@ The API uses the Admin SDK for registration and payment writes. Firestore client
 |-----------------|-------------|
 | `GET /health` | Service health check |
 | `GET /api/payment/config` | Public UPI ID, payee, configured fee, and optional static QR URL |
+| `GET /api/examination/age-groups` | Public age-group marking limits for the examination form |
 | `POST /api/registrations` | Create an individual participant and pending payment |
 | `POST /api/registrations/batch` | Create a school/group payment and its participant records |
 | `GET /api/registrations/:paymentId` | Read payment status using the registration access token |
@@ -98,6 +101,7 @@ Committee and admin Firebase users can search participant name, email, instructo
 | Method and path | Description |
 |-----------------|-------------|
 | `GET /api/participants/search?q=` | Search up to 20 matching participants |
+| `POST /api/examination-registrations` | Save student details and validated per-asana marks; requires a committee/admin Firebase ID token |
 
 ### Admin endpoints
 
