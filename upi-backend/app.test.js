@@ -169,7 +169,7 @@ test("registration rejects invalid participant input before writing", async (t) 
   assert.match((await response.json()).error, /Participant details/);
 });
 
-test("staff examination mark entry saves scores and rejects invalid or duplicate records", async (t) => {
+test("staff examination mark entry saves scores without a registration number", async (t) => {
   const { db, data } = createMockFirestore({
     users: {
       "admin-1": { role: "committee" },
@@ -181,7 +181,6 @@ test("staff examination mark entry saves scores and rejects invalid or duplicate
   const baseUrl = await startTestServer(t, {}, { db, admin: mockAdmin });
   const payload = {
     name: "Exam Student",
-    registrationNumber: "EX-2026-001",
     dateOfBirth: "2016-05-10",
     institution: "Exam School",
     instructor: "Exam Coach",
@@ -242,6 +241,7 @@ test("staff examination mark entry saves scores and rejects invalid or duplicate
   });
   const first = await firstResponse.json();
   assert.equal(firstResponse.status, 201);
+  assert.equal(Object.hasOwn(first, "registrationNumber"), false);
   assert.equal(first.ageGroupName, "Junior");
   assert.equal(first.serialNumber, `${new Date().getFullYear()}-CCC-001`);
   assert.equal(first.asanaCount, 8);
@@ -254,7 +254,6 @@ test("staff examination mark entry saves scores and rejects invalid or duplicate
     body: JSON.stringify({
       ...payload,
       name: "Second Exam Student",
-      registrationNumber: "EX-2026-002",
     }),
   });
   const second = await secondResponse.json();
@@ -264,10 +263,11 @@ test("staff examination mark entry saves scores and rejects invalid or duplicate
   const records = data.get("examinationRegistrations");
   assert.equal(records.size, 2);
   const stored = Array.from(records.values()).find((registration) =>
-    registration.registrationNumber === "EX-2026-001"
+    registration.name === "Exam Student"
   );
-  assert.equal(stored.registrationNumber, "EX-2026-001");
-  assert.equal(stored.registrationYear, new Date().getFullYear());
+  assert.equal(Object.hasOwn(stored, "registrationNumber"), false);
+  assert.equal(Object.hasOwn(stored, "registrationNumberSearch"), false);
+  assert.equal(Object.hasOwn(stored, "registrationYear"), false);
   assert.equal(stored.examinationYear, new Date().getFullYear());
   assert.equal(stored.asanaCount, 8);
   assert.equal(stored.serialNumber, `${new Date().getFullYear()}-CCC-001`);
@@ -281,12 +281,13 @@ test("staff examination mark entry saves scores and rejects invalid or duplicate
     2
   );
 
-  const duplicateResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
+  const repeatResponse = await fetch(`${baseUrl}/api/examination-registrations`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: "Bearer test-token" },
     body: JSON.stringify(payload),
   });
-  assert.equal(duplicateResponse.status, 409);
+  assert.equal(repeatResponse.status, 201);
+  assert.equal(data.get("examinationRegistrations").size, 3);
 });
 
 test("registrations get random six-digit references with collision protection", async (t) => {

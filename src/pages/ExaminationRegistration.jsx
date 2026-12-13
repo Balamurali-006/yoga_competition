@@ -15,7 +15,6 @@ const currentYear = new Date().getFullYear();
 const examinationYears = Array.from({ length: 4 }, (_, index) => currentYear + index);
 const TEST_FORM_DATA = {
   name: "Aarav Kumar",
-  registrationNumber: `EX-${currentYear}-TEST`,
   dateOfBirth: "2016-05-10",
   gender: "Male",
   class: "5th Standard",
@@ -38,7 +37,6 @@ const ExaminationRegistration = ({ user, authLoading }) => {
   const [step, setStep] = useState(1);
   const [form, setForm] = useState({
     name: "",
-    registrationNumber: "",
     dateOfBirth: "",
     gender: "",
     class: "",
@@ -194,9 +192,6 @@ const ExaminationRegistration = ({ user, authLoading }) => {
             {confirmation.serialNumber}
           </p>
           <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-purple-600">Examination record serial number</p>
-          <p className="mt-4 font-mono text-sm text-gray-600">
-            Examination registration number: {confirmation.registrationNumber}
-          </p>
           <p className="mt-3 text-sm text-gray-600">
             {confirmation.examinationYear} · {confirmation.ageGroupName} · {confirmation.totalMarks} / {confirmation.maximumMarks} marks
           </p>
@@ -296,10 +291,6 @@ const ExaminationRegistration = ({ user, authLoading }) => {
                   <input required maxLength={120} value={form.name} onChange={(event) => updateForm("name", event.target.value)} className="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" />
                 </label>
                 <label className="text-sm font-semibold text-gray-700">
-                  Registration number *
-                  <input required minLength={3} maxLength={40} value={form.registrationNumber} onChange={(event) => updateForm("registrationNumber", event.target.value)} className="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3 uppercase" />
-                </label>
-                <label className="text-sm font-semibold text-gray-700">
                   Date of birth *
                   <input required type="date" max={new Date().toISOString().slice(0, 10)} value={form.dateOfBirth} onChange={(event) => updateForm("dateOfBirth", event.target.value)} className="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" />
                 </label>
@@ -321,7 +312,7 @@ const ExaminationRegistration = ({ user, authLoading }) => {
                   <input required maxLength={120} value={form.instructor} onChange={(event) => updateForm("instructor", event.target.value)} className="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" />
                 </label>
                 <label className="text-sm font-semibold text-gray-700">
-                  Class / grade
+                  Class
                   <input maxLength={50} value={form.class} onChange={(event) => updateForm("class", event.target.value)} className="mt-1 w-full rounded-xl border border-gray-300 px-4 py-3" />
                 </label>
                 <label className="text-sm font-semibold text-gray-700">

@@ -118,7 +118,6 @@ const ExaminationResultDetail = () => {
       const nextTotal = numericScores.reduce((sum, mark) => sum + mark, 0);
       const scoreData = {
         registrationId: registration.id,
-        registrationNumber: registration.registrationNumber,
         studentName: registration.name,
         examinationYear: registration.examinationYear,
         ageGroupName: registration.ageGroupName || "General",
@@ -152,8 +151,6 @@ const ExaminationResultDetail = () => {
   const studentFields = registration ? [
     ["Certificate serial number", registration.serialNumber],
     ["Student name", registration.name],
-    ["Registration number", registration.registrationNumber],
-    ["Registration year", registration.registrationYear],
     ["Examination year", getExaminationYear(registration)],
     ["Date of birth", registration.dateOfBirth],
     ["Age", registration.age],

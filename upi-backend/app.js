@@ -126,9 +126,6 @@ const validateExaminationRegistration = (input, currentYear) => {
   }
 
   const name = cleanString(input.name, 120);
-  const registrationNumber = cleanString(input.registrationNumber, 40)
-    .replace(/\s+/g, "")
-    .toUpperCase();
   const dateOfBirth = cleanString(input.dateOfBirth, 10);
   const institution = cleanString(input.institution, 160);
   const instructor = cleanString(input.instructor, 120);
@@ -143,8 +140,7 @@ const validateExaminationRegistration = (input, currentYear) => {
   const validBirthDate = /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth) &&
     !Number.isNaN(birthDate.getTime()) &&
     birthDate.toISOString().slice(0, 10) === dateOfBirth;
-  if (!name || !/^[A-Z0-9/-]{3,40}$/.test(registrationNumber) ||
-    !validBirthDate ||
+  if (!name || !validBirthDate ||
     !institution || !instructor ||
     !Number.isInteger(examinationYear) || examinationYear < currentYear || examinationYear > currentYear + 3 ||
     !Number.isInteger(yogaExperienceYears) || !requiredAsanaCount) {
@@ -161,8 +157,6 @@ const validateExaminationRegistration = (input, currentYear) => {
   return {
     name,
     nameSearch: name.toLowerCase(),
-    registrationNumber,
-    registrationNumberSearch: registrationNumber.toLowerCase(),
     dateOfBirth,
     age,
     gender: cleanString(input.gender, 30),
@@ -172,7 +166,6 @@ const validateExaminationRegistration = (input, currentYear) => {
     institution,
     instructor,
     examinationYear,
-    registrationYear: currentYear,
     yogaExperienceYears,
     yogaExperience: `${yogaExperienceYears} years`,
     asanaCount: requiredAsanaCount,
@@ -506,10 +499,8 @@ const createApp = ({
         throw new ApiError(400, `Each mark must be from 0 to ${marksPerAsana} for this student's age group.`);
       }
 
-      const registrationId = crypto.createHash("sha256")
-        .update(`${registration.examinationYear}:${registration.registrationNumber}`)
-        .digest("hex");
-      const registrationRef = db.collection("examinationRegistrations").doc(registrationId);
+      const registrationRef = db.collection("examinationRegistrations").doc();
+      const registrationId = registrationRef.id;
       const serialCounterRef = db.collection("serialCounters").doc(`CCC-${registration.examinationYear}`);
       const registrationData = {
         ...registration,
@@ -531,10 +522,6 @@ const createApp = ({
 
       let serialNumber;
       await db.runTransaction(async (transaction) => {
-        const existing = await transaction.get(registrationRef);
-        if (existing.exists) {
-          throw new ApiError(409, "That registration number is already registered for this examination year.");
-        }
         const counterSnapshot = await transaction.get(serialCounterRef);
         const nextSerial = (Number(counterSnapshot.data()?.value) || 0) + 1;
         serialNumber = `${registration.examinationYear}-CCC-${String(nextSerial).padStart(3, "0")}`;
@@ -544,7 +531,6 @@ const createApp = ({
 
       return res.status(201).json({
         id: registrationId,
-        registrationNumber: registration.registrationNumber,
         serialNumber,
         examinationYear: registration.examinationYear,
         ageGroupName: registrationData.ageGroupName,

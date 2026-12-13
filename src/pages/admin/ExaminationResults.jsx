@@ -7,7 +7,6 @@ import {
   getCountFromServer,
   getDocs,
   limit,
-  or,
   query,
   startAfter,
   where,
@@ -53,13 +52,12 @@ const ExaminationResults = () => {
     instructor: "",
     institution: "",
     name: "",
-    registrationNumber: "",
     experience: "",
     attendance: "",
     evaluation: "",
     search: "",
   });
-  const [debouncedText, setDebouncedText] = useState({ name: "", registrationNumber: "", search: "" });
+  const [debouncedText, setDebouncedText] = useState({ name: "", search: "" });
   const [facets, setFacets] = useState({ years: [], instructors: [], institutions: [], experiences: [] });
   const [registrations, setRegistrations] = useState([]);
   const [scores, setScores] = useState({});
@@ -120,12 +118,11 @@ const ExaminationResults = () => {
     const timer = window.setTimeout(() => {
       setDebouncedText({
         name: normalizeSearchValue(filters.name),
-        registrationNumber: normalizeSearchValue(filters.registrationNumber),
         search: normalizeSearchValue(filters.search),
       });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [filters.name, filters.registrationNumber, filters.search]);
+  }, [filters.name, filters.search]);
 
   const resetPagination = useCallback(() => {
     setPageIndex(0);
@@ -146,14 +143,8 @@ const ExaminationResults = () => {
     if (filters.attendance) result.push(where("attendanceStatus", "==", filters.attendance));
     if (filters.evaluation) result.push(where("evaluationStatus", "==", filters.evaluation));
     if (debouncedText.name) result.push(prefixFilter("nameSearch", debouncedText.name));
-    if (debouncedText.registrationNumber) {
-      result.push(prefixFilter("registrationNumberSearch", debouncedText.registrationNumber));
-    }
     if (debouncedText.search) {
-      result.push(or(
-        prefixFilter("nameSearch", debouncedText.search),
-        prefixFilter("registrationNumberSearch", debouncedText.search)
-      ));
+      result.push(prefixFilter("nameSearch", debouncedText.search));
     }
     return result;
   }, [
@@ -164,7 +155,6 @@ const ExaminationResults = () => {
     filters.attendance,
     filters.evaluation,
     debouncedText.name,
-    debouncedText.registrationNumber,
     debouncedText.search,
   ]);
 
@@ -244,13 +234,12 @@ const ExaminationResults = () => {
       instructor: "",
       institution: "",
       name: "",
-      registrationNumber: "",
       experience: "",
       attendance: "",
       evaluation: "",
       search: "",
     });
-    setDebouncedText({ name: "", registrationNumber: "", search: "" });
+    setDebouncedText({ name: "", search: "" });
     resetPagination();
   };
 
@@ -321,10 +310,6 @@ const ExaminationResults = () => {
               <input value={filters.name} onChange={(event) => updateFilter("name", event.target.value)} placeholder="Starts with..." className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
             </label>
             <label className="text-sm font-semibold text-gray-700">
-              Registration number
-              <input value={filters.registrationNumber} onChange={(event) => updateFilter("registrationNumber", event.target.value)} placeholder="Starts with..." className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
-            </label>
-            <label className="text-sm font-semibold text-gray-700">
               Attendance status
               <select value={filters.attendance} onChange={(event) => updateFilter("attendance", event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2">
                 <option value="">All attendance statuses</option>
@@ -343,8 +328,8 @@ const ExaminationResults = () => {
               </select>
             </label>
             <label className="text-sm font-semibold text-gray-700 sm:col-span-2 lg:col-span-4">
-              Search name or registration number
-              <input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder="Type the beginning of a name or registration number..." className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
+              Search student name
+              <input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder="Type the beginning of a student name..." className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2" />
             </label>
           </div>
           {hasMoreFacets && (
@@ -373,7 +358,7 @@ const ExaminationResults = () => {
               <thead className="bg-gradient-to-r from-purple-700 to-orange-500 text-white">
                 <tr>
                   <th className="px-4 py-3 text-left">Certificate serial</th>
-                  <th className="px-4 py-3 text-left">Student / registration no.</th>
+                  <th className="px-4 py-3 text-left">Student</th>
                   <th className="px-4 py-3 text-left">Institution</th>
                   <th className="px-4 py-3 text-left">Instructor</th>
                   <th className="px-4 py-3 text-center">Exam year</th>
@@ -391,7 +376,6 @@ const ExaminationResults = () => {
                       <Link to={`/admin/examination-results/${row.id}`} className="font-semibold text-purple-700 hover:underline">
                         {row.name || "Unnamed student"}
                       </Link>
-                      <p className="text-xs text-gray-500">{row.registrationNumber || "No registration number"}</p>
                     </td>
                     <td className="px-4 py-3">{row.institution || "—"}</td>
                     <td className="px-4 py-3">{row.instructor || "—"}</td>
